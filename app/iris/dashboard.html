@@ -26,7 +26,8 @@
   .v-bad { color:var(--bad); } .v-warn { color:var(--warn); } .v-good { color:var(--good); }
   section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:18px; }
   section h2 { margin:0 0 12px; font-size:15px; }
-  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  .tscroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; min-width:420px; }
   th, td { text-align:left; padding:8px 8px; border-bottom:1px solid var(--line); }
   th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.3px; }
   tr:last-child td { border-bottom:none; }
@@ -37,10 +38,16 @@
   input[type=text] { padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:14px; width:180px; }
   button { padding:8px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; font-size:14px; cursor:pointer; }
   .lot { margin-top:12px; font-size:14px; }
-  .lot table { max-width:640px; }
+  .lot table { max-width:640px; font-size:12.5px; }
+  .lot td:first-child { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11.5px; word-break:break-all; }
   .muted { color:var(--muted); font-size:12px; }
   footer { color:var(--muted); font-size:12px; padding:0 24px 28px; }
-  @media (max-width:760px) { .cards { grid-template-columns:1fr; } }
+  @media (max-width:760px) {
+    .cards { grid-template-columns:1fr; }
+    .barcol, .barcol + td { display:none; }
+    table { min-width:0; }
+    th, td { padding:8px 5px; }
+  }
 </style>
 </head>
 <body>
@@ -71,10 +78,10 @@
 
   <section>
     <h2>Supplier on-time delivery</h2>
-    <table>
-      <thead><tr><th>Supplier</th><th class="num">Delivered</th><th class="num">On time</th><th class="num">On-time %</th><th style="width:30%"></th></tr></thead>
+    <div class="tscroll"><table>
+      <thead><tr><th>Supplier</th><th class="num">Delivered</th><th class="num">On time</th><th class="num">%</th><th class="barcol"></th></tr></thead>
       <tbody id="supplierRows"><tr><td colspan="5" class="muted">loading...</td></tr></tbody>
-    </table>
+    </table></div>
   </section>
 
   <section>
@@ -89,10 +96,10 @@
 
   <section>
     <h2>Revenue by product</h2>
-    <table>
+    <div class="tscroll"><table>
       <thead><tr><th>Product</th><th class="num">Revenue (USD)</th></tr></thead>
       <tbody id="revenueRows"><tr><td colspan="2" class="muted">loading...</td></tr></tbody>
-    </table>
+    </table></div>
   </section>
 </main>
 <footer class="wrap">RushOps prototype - data snapshot as of the badge above (CrunchCo Holiday Rush dataset).</footer>
@@ -127,7 +134,7 @@ fetch(API + "/kpi/suppliers" + q).then(r => r.json()).then(d => {
     const c = colorFor(s.onTimePct);
     return "<tr><td>" + s.supplierName + "</td><td class='num'>" + fmt(s.delivered) +
       "</td><td class='num'>" + fmt(s.onTime) + "</td><td class='num' style='color:" + c + ";font-weight:600'>" +
-      pct(s.onTimePct) + "</td><td><div class='bar'><i style='width:" + Math.min(100, s.onTimePct) +
+      pct(s.onTimePct) + "</td><td class='barcol'><div class='bar'><i style='width:" + Math.min(100, s.onTimePct) +
       "%;background:" + c + "'></i></div></td></tr>";
   }).join("");
   if (sups.length) {
@@ -153,9 +160,9 @@ function lookupLot() {
           "</b> as of " + d.asOf + " (everything on hand expires within " + d.minShelfDays + " days or is already expired).</span>";
         return;
       }
-      out.innerHTML = "<table><tr><th>Lot</th><th>Item</th><th class='num'>Quantity</th><th>Expires</th></tr>" +
+      out.innerHTML = "<div class='tscroll'><table><tr><th>Lot</th><th>Item</th><th class='num'>Quantity</th><th>Expires</th></tr>" +
         "<tr><td>" + lot.lotId + "</td><td>" + lot.productId + "</td><td class='num'>" + fmt(lot.quantity) +
-        "</td><td>" + lot.expirationDate + "</td></tr></table>";
+        "</td><td>" + lot.expirationDate + "</td></tr></table></div>";
     }).catch(e => { out.textContent = "Request failed: " + e; });
 }
 lookupLot();
