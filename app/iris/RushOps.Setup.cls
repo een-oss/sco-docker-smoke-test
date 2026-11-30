@@ -21,12 +21,6 @@ ClassMethod Init() As %Status
         Quit sc
     }
     Write "data: ok", !
-    Set sc = ..LoadHumidity()
-    If $$$ISERR(sc) {
-        Write "FAIL humidity: ", $system.Status.GetErrorText(sc), !
-        Quit sc
-    }
-    Write "humidity: ok", !
     Set sc = ..RegisterApp()
     If $$$ISERR(sc) {
         Write "FAIL app: ", $system.Status.GetErrorText(sc), !
@@ -128,12 +122,6 @@ ClassMethod RunPythonScript(path As %String, moduleName As %String) As %Status
         Set status = $$$ERROR($$$GeneralError, "python import failed: "_ex2.DisplayString())
     }
     Quit status
-}
-
-/// Runs the Embedded Python humidity ingest (app/iris/humidity.py).
-ClassMethod LoadHumidity() As %Status
-{
-    Quit ..RunPythonScript("/external/src/humidity.py", "humidity")
 }
 
 /// Registers /api/rushops in the SC namespace with password + unauthenticated access.
