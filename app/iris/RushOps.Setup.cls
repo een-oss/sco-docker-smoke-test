@@ -133,7 +133,7 @@ ClassMethod RegisterApp() As %Status
     Try {
         Set props("NameSpace") = "SC"
         Set props("DispatchClass") = "RushOps.REST"
-        Set props("AutheEnabled") = 96
+        Set props("AutheEnabled") = 64
         Set props("Enabled") = 1
         Set props("Description") = "RushOps holiday rush API"
         Set sc = ##class(Security.Applications).Create("/api/rushops", .props)

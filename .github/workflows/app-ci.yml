@@ -37,14 +37,14 @@ jobs:
         run: docker compose exec -T sco bash /external/src/install.sh
       - name: Verify API endpoints
         run: |
-          curl -s -o /dev/null -w 'home      %{http_code}\n' http://localhost:52773/api/rushops/
-          curl -s -o /dev/null -w 'lot       %{http_code}\n' 'http://localhost:52773/api/rushops/lots/next?item=PART002'
-          curl -s -o /dev/null -w 'suppliers %{http_code}\n' http://localhost:52773/api/rushops/kpi/suppliers
-          curl -s -o /dev/null -w 'warehouse %{http_code}\n' http://localhost:52773/api/rushops/kpi/warehouse
-          curl -s -o /dev/null -w 'dashboard %{http_code}\n' http://localhost:52773/api/rushops/dashboard
+          curl -s -u superuser:SYS -o /dev/null -w 'home      %{http_code}\n' http://localhost:52773/api/rushops/
+          curl -s -u superuser:SYS -o /dev/null -w 'lot       %{http_code}\n' 'http://localhost:52773/api/rushops/lots/next?item=PART002'
+          curl -s -u superuser:SYS -o /dev/null -w 'suppliers %{http_code}\n' http://localhost:52773/api/rushops/kpi/suppliers
+          curl -s -u superuser:SYS -o /dev/null -w 'warehouse %{http_code}\n' http://localhost:52773/api/rushops/kpi/warehouse
+          curl -s -u superuser:SYS -o /dev/null -w 'dashboard %{http_code}\n' http://localhost:52773/api/rushops/dashboard
           echo '--- sample answers ---'
-          curl -s 'http://localhost:52773/api/rushops/lots/next?item=PART002' | head -c 600; echo
-          curl -s http://localhost:52773/api/rushops/kpi/suppliers | head -c 800; echo
+          curl -s -u superuser:SYS 'http://localhost:52773/api/rushops/lots/next?item=PART002' | head -c 600; echo
+          curl -s -u superuser:SYS http://localhost:52773/api/rushops/kpi/suppliers | head -c 800; echo
       - name: Integration tests against the live stack
         run: python3 -m unittest tests.test_integration -v
       - name: Capture dashboard screenshots from the live stack
@@ -56,9 +56,9 @@ jobs:
             --window-size=390,2300 --screenshot=shots/dashboard-390.png http://localhost:52773/api/rushops/dashboard
           "$CHROME" --headless=new --no-sandbox --disable-gpu --hide-scrollbars --virtual-time-budget=6000 \
             --window-size=1280,1600 --screenshot=shots/dashboard-1280.png http://localhost:52773/api/rushops/dashboard
-          curl -s http://localhost:52773/api/rushops/humidity > shots/humidity.json
-          curl -s http://localhost:52773/api/rushops/kpi/suppliers > shots/suppliers.json
-          curl -s 'http://localhost:52773/api/rushops/lots/next?item=PART002' > shots/lot.json
+          curl -s -u superuser:SYS http://localhost:52773/api/rushops/humidity > shots/humidity.json
+          curl -s -u superuser:SYS http://localhost:52773/api/rushops/kpi/suppliers > shots/suppliers.json
+          curl -s -u superuser:SYS 'http://localhost:52773/api/rushops/lots/next?item=PART002' > shots/lot.json
           ls -la shots
       - name: Upload evidence
         if: always()

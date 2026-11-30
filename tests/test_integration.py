@@ -20,10 +20,20 @@ import urllib.request
 import reference
 
 BASE = os.environ.get("RUSHOPS_BASE", "http://localhost:52773/api/rushops").rstrip("/")
+USER = os.environ.get("RUSHOPS_USER", "superuser")
+PASSWORD = os.environ.get("RUSHOPS_PASS", "SYS")
+
+
+def _open(path):
+    req = urllib.request.Request(BASE + path)
+    import base64
+    token = base64.b64encode(("%s:%s" % (USER, PASSWORD)).encode()).decode()
+    req.add_header("Authorization", "Basic " + token)
+    return urllib.request.urlopen(req, timeout=30)
 
 
 def get(path):
-    with urllib.request.urlopen(BASE + path, timeout=30) as resp:
+    with _open(path) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -117,7 +127,7 @@ class LiveApiTest(unittest.TestCase):
         self.assertEqual(summary["openIssues"], expected)
 
     def test_dashboard_page(self):
-        with urllib.request.urlopen(BASE + "/dashboard", timeout=30) as resp:
+        with _open("/dashboard") as resp:
             self.assertEqual(resp.status, 200)
             body = resp.read().decode("utf-8")
         self.assertIn("RushOps", body)
