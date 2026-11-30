@@ -55,7 +55,7 @@
 <header>
   <div class="wrap">
     <h1>RushOps <span>| CrunchCo warehouse console</span><span class="badge" id="asofBadge">as of -</span></h1>
-    <div class="sub">The Monday morning view: what is late, what is expiring, which supplier is slipping, and which lot to pack next.</div>
+    <div class="sub">Operational overview: what is late, what is expiring, which supplier is slipping, and which lot to pack next.</div>
   </div>
 </header>
 <main class="wrap">
@@ -71,9 +71,9 @@
       <div class="note" id="expiringNote">share of in-stock units</div>
     </div>
     <div class="card">
-      <div class="label">Humidity risk (72h)</div>
+      <div class="label">Peak humidity (next 72h)</div>
       <div class="value" id="humidityPeak">-</div>
-      <div class="note" id="humidityNote">peak relative humidity forecast</div>
+      <div class="note" id="humidityNote">peak relative humidity</div>
     </div>
     <div class="card">
       <div class="label">Weakest supplier on-time</div>
@@ -116,7 +116,7 @@
     </table></div>
   </section>
 </main>
-<footer class="wrap">RushOps prototype - data snapshot as of the badge above (CrunchCo Holiday Rush dataset).</footer>
+<footer class="wrap">RushOps prototype. Inventory and order data: CrunchCo snapshot as of the badge date. Weather: live Open-Meteo forecast, or the bundled scenario sample feed when the runner is offline, re-based on the snapshot date and labelled as such.</footer>
 <script>
 const API = "/api/rushops";
 const params = new URLSearchParams(location.search);
@@ -165,9 +165,11 @@ fetch(API + "/humidity").then(r => r.json()).then(h => {
   const peak = h.peakHumidity || 0;
   el.textContent = peak ? peak.toFixed(0) + "%" : "n/a";
   el.className = "value " + (peak >= 80 ? "v-bad" : peak >= 70 ? "v-warn" : "v-good");
-  const src = (h.sources || []).join(", ");
+  const srcMap = { "open-meteo": "Open-Meteo live forecast", "recorded-sample-scenario": "scenario sample feed" };
+  const src = (h.sources || []).map(x => srcMap[x] || x).join(", ");
   document.getElementById("humidityNote").textContent =
-    (h.openIssues || 0) + " open issues from " + (h.readings || 0) + " readings" + (src ? " (" + src + ")" : "");
+    "peak of " + (h.readings || 0) + " hourly readings; " + (h.openIssues || 0) +
+    " hours at or above 70%" + (src ? "; " + src : "");
 });
 
 fetch(API + "/issues").then(r => r.json()).then(d => {

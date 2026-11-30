@@ -47,6 +47,25 @@ jobs:
           curl -s http://localhost:52773/api/rushops/kpi/suppliers | head -c 800; echo
       - name: Integration tests against the live stack
         run: python3 -m unittest tests.test_integration -v
+      - name: Capture dashboard screenshots from the live stack
+        run: |
+          mkdir -p shots
+          CHROME=$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)
+          if [ -z "$CHROME" ]; then echo "no chrome on runner"; exit 0; fi
+          "$CHROME" --headless=new --no-sandbox --disable-gpu --hide-scrollbars --virtual-time-budget=6000 \
+            --window-size=390,2300 --screenshot=shots/dashboard-390.png http://localhost:52773/api/rushops/dashboard
+          "$CHROME" --headless=new --no-sandbox --disable-gpu --hide-scrollbars --virtual-time-budget=6000 \
+            --window-size=1280,1600 --screenshot=shots/dashboard-1280.png http://localhost:52773/api/rushops/dashboard
+          curl -s http://localhost:52773/api/rushops/humidity > shots/humidity.json
+          curl -s http://localhost:52773/api/rushops/kpi/suppliers > shots/suppliers.json
+          curl -s 'http://localhost:52773/api/rushops/lots/next?item=PART002' > shots/lot.json
+          ls -la shots
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rushops-evidence
+          path: shots
       - name: Stack logs on failure
         if: failure()
         run: docker compose logs --tail 100

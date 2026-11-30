@@ -4,12 +4,14 @@ Primary source: Open-Meteo forecast for the CrunchCo warehouse coordinates (no A
 Fallback: dataset/weather_humidity_sample.json, a recorded feed shipped with the repo, so the
 demo runs offline exactly as the contest Q&A suggested for reviewers without network access.
 """
+import datetime as dt
 import json
 import urllib.request
 
 import iris
 
 LOCATION = "LOC-WARE-001"
+SNAPSHOT = dt.datetime(2026, 12, 11)   # scenario clock used to align the recorded feed
 LAT, LON = 40.264070, -76.795410
 THRESHOLD = 70.0   # relative humidity percent that warrants an issue for soft goods
 CRITICAL = 80.0
@@ -32,9 +34,14 @@ def fetch_online():
 
 
 def fetch_fallback():
+    """Recorded feed, re-based onto the scenario clock so it lines up with the snapshot date."""
     with open(FALLBACK, encoding="utf-8") as fh:
         payload = json.load(fh)
-    return [{"time": r["time"], "humidity": r["humidity"]} for r in payload["readings"]], "recorded-sample"
+    readings = []
+    for i, r in enumerate(payload["readings"]):
+        when = SNAPSHOT + dt.timedelta(hours=i)
+        readings.append({"time": when.strftime("%Y-%m-%d %H:%M:%S"), "humidity": r["humidity"]})
+    return readings, "recorded-sample-scenario"
 
 
 def normalize_time(value):
