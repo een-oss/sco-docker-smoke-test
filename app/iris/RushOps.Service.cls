@@ -123,4 +123,62 @@ ClassMethod WarehouseKPI(asof As %String) As %DynamicObject
     Quit out
 }
 
+
+/// Humidity picture for the warehouse: readings, peak, open issues.
+ClassMethod Humidity() As %DynamicObject
+{
+    Set out = {}
+    Set stmt = ##class(%SQL.Statement).%New()
+    Set sc = stmt.%Prepare("SELECT COUNT(*) AS Readings, MAX(HumidityPct) AS Peak, MIN(ReadingTime) AS FirstAt, MAX(ReadingTime) AS LastAt FROM RushOps.HumidityReadings")
+    If $$$ISERR(sc) {
+        Set out.error = $system.Status.GetErrorText(sc)
+        Quit out
+    }
+    Set rs = stmt.%Execute()
+    If rs.%Next() {
+        Set out.readings = rs.%Get("Readings") + 0
+        Set out.peakHumidity = rs.%Get("Peak") + 0
+        Set out.firstReading = rs.%Get("FirstAt")
+        Set out.lastReading = rs.%Get("LastAt")
+    }
+    Set stmt2 = ##class(%SQL.Statement).%New()
+    Do stmt2.%Prepare("SELECT Source FROM RushOps.HumidityReadings GROUP BY Source")
+    Set rs2 = stmt2.%Execute()
+    Set sources = []
+    While rs2.%Next() { Do sources.%Push(rs2.%Get("Source")) }
+    Set out.sources = sources
+    Set stmt3 = ##class(%SQL.Statement).%New()
+    Do stmt3.%Prepare("SELECT COUNT(*) AS C FROM RushOps.Issues WHERE Status = 'Open'")
+    Set rs3 = stmt3.%Execute()
+    Set out.openIssues = 0
+    If rs3.%Next() Set out.openIssues = rs3.%Get("C") + 0
+    Quit out
+}
+
+/// Open humidity issues for the warehouse.
+ClassMethod Issues() As %DynamicObject
+{
+    Set out = {}
+    Set arr = []
+    Set stmt = ##class(%SQL.Statement).%New()
+    Set sc = stmt.%Prepare("SELECT IssueId, CreatedAt, Severity, Message, Status FROM RushOps.Issues WHERE Status = 'Open' ORDER BY CreatedAt")
+    If $$$ISERR(sc) {
+        Set out.error = $system.Status.GetErrorText(sc)
+        Quit out
+    }
+    Set rs = stmt.%Execute()
+    While rs.%Next() {
+        Set row = {}
+        Set row.issueId = rs.%Get("IssueId")
+        Set row.createdAt = rs.%Get("CreatedAt")
+        Set row.severity = rs.%Get("Severity")
+        Set row.message = rs.%Get("Message")
+        Set row.status = rs.%Get("Status")
+        Do arr.%Push(row)
+    }
+    Set out.issues = arr
+    Set out.count = arr.%Size()
+    Quit out
+}
+
 }

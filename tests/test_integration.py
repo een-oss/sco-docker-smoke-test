@@ -93,6 +93,29 @@ class LiveApiTest(unittest.TestCase):
             self.assertEqual(have["productId"], exp["productId"])
             self.assertAlmostEqual(have["revenue"], exp["revenue"], delta=0.05)
 
+    def test_humidity_and_issues(self):
+        summary = get("/humidity")
+        self.assertGreater(summary["readings"], 0)
+        self.assertTrue(summary["sources"])
+        self.assertIn(summary["sources"][0], ("open-meteo", "recorded-sample"))
+        issues = get("/issues")
+        self.assertEqual(issues["count"], summary["openIssues"])
+        self.assertEqual(len(issues["issues"]), issues["count"])
+        for issue in issues["issues"][:3]:
+            self.assertIn(issue["severity"], ("High", "Critical"))
+            self.assertIn("Humidity", issue["message"])
+
+    def test_recorded_feed_expectation(self):
+        """With the recorded sample feed, exactly the readings at or above 70% raise issues."""
+        summary = get("/humidity")
+        if "recorded-sample" not in summary["sources"]:
+            self.skipTest("live Open-Meteo source in use; sample count does not apply")
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dataset",
+                               "weather_humidity_sample.json"), encoding="utf-8") as fh:
+            sample = json.load(fh)
+        expected = sum(1 for r in sample["readings"] if r["humidity"] >= 70)
+        self.assertEqual(summary["openIssues"], expected)
+
     def test_dashboard_page(self):
         with urllib.request.urlopen(BASE + "/dashboard", timeout=30) as resp:
             self.assertEqual(resp.status, 200)

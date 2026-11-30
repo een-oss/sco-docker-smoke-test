@@ -24,7 +24,9 @@ first on a Monday morning. RushOps turns the snapshot data into those three answ
 | `GET /api/rushops/lots/next?item=PART002` | The in-stock lot to pack next: oldest lot that is still shippable, skipping expired lots and lots expiring within 3 weeks. `asof` and `minShelfDays` are query parameters. |
 | `GET /api/rushops/kpi/suppliers` | On-time delivery % per supplier, counting only deliveries that happened by the snapshot date. |
 | `GET /api/rushops/kpi/warehouse` | Units expiring within 21 days (% and absolute), count of open sales orders past the store's requested date, revenue by product. |
-| `GET /api/rushops/dashboard` | One self-contained screen: KPI cards, supplier table with on-time bars, lot lookup, revenue table. |
+| `GET /api/rushops/humidity` | Peak relative humidity for the warehouse over the next 72 hours, reading count, open issue count, and which source fed it. |
+| `GET /api/rushops/issues` | Open humidity issues, one per forecast hour at or above 70% (Critical at 80%). |
+| `GET /api/rushops/dashboard` | One self-contained screen: KPI cards (late orders, expiring stock, humidity risk, weakest supplier), supplier table with on-time bars, issue list, lot lookup, revenue table. |
 
 Real answers from the contest dataset (snapshot 2026-12-11):
 
@@ -34,11 +36,16 @@ Real answers from the contest dataset (snapshot 2026-12-11):
   the next lot, expiring 2027-01-02.
 - The dashboard shows how much of the on-hand stock expires inside 21 days and how many open store orders
   are already past their requested date.
+- Humidity: RushOps pulls a 72-hour hourly relative-humidity forecast for the warehouse coordinates from
+  Open-Meteo (free, no API key) and opens an issue for every forecast hour at or above 70%. If the runner has
+  no network, it falls back to `dataset/weather_humidity_sample.json`, a recorded feed shipped with the repo,
+  so reviewers can always run the demo offline.
 
 ## Architecture
 
 ```
-CrunchCo CSVs (dataset/)  ->  Embedded Python loader  ->  IRIS SQL tables (RushOps schema, 17 tables)
+CrunchCo CSVs (dataset/)  ->  Embedded Python loader  ->  IRIS SQL tables (RushOps schema)
+Open-Meteo / recorded feed -> humidity ingest (Embedded Python) -> HumidityReadings + Issues
                                                               |
                               RushOps.Service (SQL + rules) --+--> RushOps.REST (%CSP.REST, /api/rushops)
                                                               |
@@ -91,8 +98,8 @@ python3 -m unittest tests.test_integration -v                     # against a ru
 | Next-expiring-lot API | working, CI-verified for all items and a configurable as-of date |
 | Supplier on-time KPI | working, CI-verified |
 | Warehouse KPIs + dashboard | working, CI-verified |
-| Native SCO Analytics Cube / Business KPI objects | not yet - KPIs are computed in SQL; moving them into SCO's cube and KPI features is the next step |
-| Humidity alerts (weather ingest + Issue Management) | not yet - needs a weather source decision |
+| Humidity ingest + issue raising (Open-Meteo, offline fallback) | working, CI-verified |
+| Native SCO Analytics Cube / Business KPI objects | not yet - KPIs are computed in SQL and issues live in an `Issues` table; moving them into SCO's cube, KPI and Issue Management features is the next step |
 | SCO Workbench / Data Integration production | not yet |
 | Bonus table | to be filled when the contest's bonus requirements are published |
 

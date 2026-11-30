@@ -11,6 +11,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/lots/next" Method="GET" Call="NextLot"/>
 <Route Url="/kpi/suppliers" Method="GET" Call="SupplierKPI"/>
 <Route Url="/kpi/warehouse" Method="GET" Call="WarehouseKPI"/>
+<Route Url="/humidity" Method="GET" Call="Humidity"/>
+<Route Url="/issues" Method="GET" Call="Issues"/>
 <Route Url="/dashboard" Method="GET" Call="Dashboard"/>
 </Routes>
 }
@@ -43,7 +45,7 @@ ClassMethod Home() As %Status
     Set obj = {}
     Set obj.service = "RushOps"
     Set obj.snapshotDate = ##class(RushOps.Setup).%GetParameter("SNAPSHOTDATE")
-    Set obj.endpoints = ["/lots/next?item=PART002&asof=2026-12-11&minShelfDays=21", "/kpi/suppliers?asof=2026-12-11", "/kpi/warehouse?asof=2026-12-11", "/dashboard"]
+    Set obj.endpoints = ["/lots/next?item=PART002&asof=2026-12-11&minShelfDays=21", "/kpi/suppliers?asof=2026-12-11", "/kpi/warehouse?asof=2026-12-11", "/humidity", "/issues", "/dashboard"]
     Quit ..WriteJSON(obj)
 }
 
@@ -76,6 +78,26 @@ ClassMethod WarehouseKPI() As %Status
 {
     Try {
         Set obj = ##class(RushOps.Service).WarehouseKPI(..AsOf())
+        Quit ..WriteJSON(obj)
+    } Catch ex {
+        Quit ..Fail(500, ex.DisplayString())
+    }
+}
+
+ClassMethod Humidity() As %Status
+{
+    Try {
+        Set obj = ##class(RushOps.Service).Humidity()
+        Quit ..WriteJSON(obj)
+    } Catch ex {
+        Quit ..Fail(500, ex.DisplayString())
+    }
+}
+
+ClassMethod Issues() As %Status
+{
+    Try {
+        Set obj = ##class(RushOps.Service).Issues()
         Quit ..WriteJSON(obj)
     } Catch ex {
         Quit ..Fail(500, ex.DisplayString())

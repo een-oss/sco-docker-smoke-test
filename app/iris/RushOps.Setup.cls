@@ -21,6 +21,12 @@ ClassMethod Init() As %Status
         Quit sc
     }
     Write "data: ok", !
+    Set sc = ..LoadHumidity()
+    If $$$ISERR(sc) {
+        Write "FAIL humidity: ", $system.Status.GetErrorText(sc), !
+        Quit sc
+    }
+    Write "humidity: ok", !
     Set sc = ..RegisterApp()
     If $$$ISERR(sc) {
         Write "FAIL app: ", $system.Status.GetErrorText(sc), !
@@ -65,7 +71,11 @@ ClassMethod DDL() As %List
     Set l = l_$LISTBUILD("DROP TABLE RushOps.Locations")
     Set l = l_$LISTBUILD("DROP TABLE RushOps.Customers")
     Set l = l_$LISTBUILD("DROP TABLE RushOps.Carriers")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.HumidityReadings")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.Issues")
     Set l = l_$LISTBUILD("DROP TABLE RushOps.Suppliers")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.HumidityReadings (LocationId VARCHAR(64), ReadingTime TIMESTAMP, HumidityPct DOUBLE, Source VARCHAR(32))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.Issues (IssueId VARCHAR(80) NOT NULL, LocationId VARCHAR(64), CreatedAt TIMESTAMP, Severity VARCHAR(16), Message VARCHAR(400), Status VARCHAR(16), PRIMARY KEY (IssueId))")
     Set l = l_$LISTBUILD("CREATE TABLE RushOps.Suppliers (ID VARCHAR(64) NOT NULL, Name VARCHAR(128), Type VARCHAR(64), Status VARCHAR(32), PrimaryLocation VARCHAR(64), PRIMARY KEY (ID))")
     Set l = l_$LISTBUILD("CREATE TABLE RushOps.Customers (ID VARCHAR(64) NOT NULL, Name VARCHAR(128), Type VARCHAR(64), Status VARCHAR(32), PrimaryLocation VARCHAR(64), PRIMARY KEY (ID))")
     Set l = l_$LISTBUILD("CREATE TABLE RushOps.Carriers (ID VARCHAR(64) NOT NULL, Name VARCHAR(128), Type VARCHAR(64), Status VARCHAR(32), PRIMARY KEY (ID))")
@@ -97,6 +107,18 @@ ClassMethod LoadData() As %Status
     Set code = stream.Read(2000000)
     Set rc = ##class(%SYS.Python).Run(code)
     If rc '= 0 Quit $$$ERROR($$$GeneralError, "embedded python loader returned "_rc)
+    Quit $$$OK
+}
+
+/// Runs the Embedded Python humidity ingest (app/iris/humidity.py).
+ClassMethod LoadHumidity() As %Status
+{
+    Set stream = ##class(%Stream.FileCharacter).%New()
+    Set sc = stream.LinkToFile("/external/src/humidity.py")
+    If $$$ISERR(sc) Quit sc
+    Set code = stream.Read(2000000)
+    Set rc = ##class(%SYS.Python).Run(code)
+    If rc '= 0 Quit $$$ERROR($$$GeneralError, "humidity ingest returned "_rc)
     Quit $$$OK
 }
 

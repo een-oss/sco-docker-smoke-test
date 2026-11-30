@@ -18,7 +18,8 @@
   .badge { display:inline-block; background:#eef3f8; color:var(--accent); border:1px solid #d6e2ec;
            border-radius:999px; padding:2px 10px; font-size:12px; margin-left:8px; vertical-align:2px; }
   main { padding:20px 24px 40px; }
-  .cards { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:20px; }
+  .cards { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:20px; }
+  @media (max-width:1020px) { .cards { grid-template-columns:repeat(2,1fr); } }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
   .card .label { font-size:12px; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); }
   .card .value { font-size:30px; font-weight:650; margin-top:4px; }
@@ -70,6 +71,11 @@
       <div class="note" id="expiringNote">share of in-stock units</div>
     </div>
     <div class="card">
+      <div class="label">Humidity risk (72h)</div>
+      <div class="value" id="humidityPeak">-</div>
+      <div class="note" id="humidityNote">peak relative humidity forecast</div>
+    </div>
+    <div class="card">
       <div class="label">Weakest supplier on-time</div>
       <div class="value" id="worstSupplier">-</div>
       <div class="note" id="worstSupplierNote">delivered by snapshot date</div>
@@ -82,6 +88,14 @@
       <thead><tr><th>Supplier</th><th class="num">Delivered</th><th class="num">On time</th><th class="num">%</th><th class="barcol"></th></tr></thead>
       <tbody id="supplierRows"><tr><td colspan="5" class="muted">loading...</td></tr></tbody>
     </table></div>
+  </section>
+
+  <section>
+    <h2>Humidity issues for the warehouse</h2>
+    <table>
+      <thead><tr><th>When</th><th>Severity</th><th>Issue</th></tr></thead>
+      <tbody id="issueRows"><tr><td colspan="3" class="muted">loading...</td></tr></tbody>
+    </table>
   </section>
 
   <section>
@@ -144,6 +158,25 @@ fetch(API + "/kpi/suppliers" + q).then(r => r.json()).then(d => {
     el.className = "value " + (worst.onTimePct >= 90 ? "v-good" : worst.onTimePct >= 70 ? "v-warn" : "v-bad");
     document.getElementById("worstSupplierNote").textContent = worst.supplierName;
   }
+});
+
+fetch(API + "/humidity").then(r => r.json()).then(h => {
+  const el = document.getElementById("humidityPeak");
+  const peak = h.peakHumidity || 0;
+  el.textContent = peak ? peak.toFixed(0) + "%" : "n/a";
+  el.className = "value " + (peak >= 80 ? "v-bad" : peak >= 70 ? "v-warn" : "v-good");
+  const src = (h.sources || []).join(", ");
+  document.getElementById("humidityNote").textContent =
+    (h.openIssues || 0) + " open issues from " + (h.readings || 0) + " readings" + (src ? " (" + src + ")" : "");
+});
+
+fetch(API + "/issues").then(r => r.json()).then(d => {
+  const items = (d.issues || []).slice(-6).reverse();
+  document.getElementById("issueRows").innerHTML = items.map(i =>
+    "<tr><td>" + i.createdAt + "</td><td><span style='color:" +
+    (i.severity === "Critical" ? "var(--bad)" : "var(--warn)") + ";font-weight:600'>" + i.severity +
+    "</span></td><td>" + i.message + "</td></tr>").join("") ||
+    "<tr><td colspan='3' class='muted'>no open humidity issues</td></tr>";
 });
 
 function lookupLot() {
