@@ -42,80 +42,103 @@ ClassMethod AsOf() As %String
 
 ClassMethod Home() As %Status
 {
-    Set obj = {}
-    Set obj.service = "RushOps"
-    Set obj.snapshotDate = ##class(RushOps.Setup).%GetParameter("SNAPSHOTDATE")
-    Set obj.endpoints = ["/lots/next?item=PART002&asof=2026-12-11&minShelfDays=21", "/kpi/suppliers?asof=2026-12-11", "/kpi/warehouse?asof=2026-12-11", "/humidity", "/issues", "/dashboard"]
-    Quit ..WriteJSON(obj)
+    Set sc = $$$OK
+    Try {
+        Set obj = {}
+        Set obj.service = "RushOps"
+        Set obj.snapshotDate = ##class(RushOps.Setup).%GetParameter("SNAPSHOTDATE")
+        Set obj.endpoints = ["/lots/next?item=PART002&asof=2026-12-11&minShelfDays=21", "/kpi/suppliers?asof=2026-12-11", "/kpi/warehouse?asof=2026-12-11", "/humidity", "/issues", "/dashboard"]
+        Set sc = ..WriteJSON(obj)
+    } Catch ex {
+        Set sc = ..Fail(500, ex.DisplayString())
+    }
+    Quit sc
 }
 
 ClassMethod NextLot() As %Status
 {
+    Set sc = $$$OK
     Try {
         Set item = $ZCONVERT($ZSTRIP($GET(%request.Data("item", 1)), "<>W"), "U")
-        If item = "" Quit ..Fail(400, "query parameter item is required")
-        Set asof = ..AsOf()
-        Set shelf = $GET(%request.Data("minShelfDays", 1))
-        Set shelf = $SELECT($ZSTRIP(shelf, "<>W") = "": 21, 1: $ZSTRIP(shelf, "<>W") + 0)
-        Set obj = ##class(RushOps.Service).NextLot(item, asof, shelf)
-        Quit ..WriteJSON(obj)
+        Set shelfRaw = $ZSTRIP($GET(%request.Data("minShelfDays", 1)), "<>W")
+        If item = "" {
+            Set sc = ..Fail(400, "query parameter item is required")
+        } Else {
+            Set shelf = $SELECT(shelfRaw = "": 21, 1: shelfRaw + 0)
+            Set obj = ##class(RushOps.Service).NextLot(item, ..AsOf(), shelf)
+            Set sc = ..WriteJSON(obj)
+        }
     } Catch ex {
-        Quit ..Fail(500, ex.DisplayString())
+        Set sc = ..Fail(500, ex.DisplayString())
     }
+    Quit sc
 }
 
 ClassMethod SupplierKPI() As %Status
 {
+    Set sc = $$$OK
     Try {
         Set obj = ##class(RushOps.Service).SupplierKPI(..AsOf())
-        Quit ..WriteJSON(obj)
+        Set sc = ..WriteJSON(obj)
     } Catch ex {
-        Quit ..Fail(500, ex.DisplayString())
+        Set sc = ..Fail(500, ex.DisplayString())
     }
+    Quit sc
 }
 
 ClassMethod WarehouseKPI() As %Status
 {
+    Set sc = $$$OK
     Try {
         Set obj = ##class(RushOps.Service).WarehouseKPI(..AsOf())
-        Quit ..WriteJSON(obj)
+        Set sc = ..WriteJSON(obj)
     } Catch ex {
-        Quit ..Fail(500, ex.DisplayString())
+        Set sc = ..Fail(500, ex.DisplayString())
     }
+    Quit sc
 }
 
 ClassMethod Humidity() As %Status
 {
+    Set sc = $$$OK
     Try {
         Set obj = ##class(RushOps.Service).Humidity()
-        Quit ..WriteJSON(obj)
+        Set sc = ..WriteJSON(obj)
     } Catch ex {
-        Quit ..Fail(500, ex.DisplayString())
+        Set sc = ..Fail(500, ex.DisplayString())
     }
+    Quit sc
 }
 
 ClassMethod Issues() As %Status
 {
+    Set sc = $$$OK
     Try {
         Set obj = ##class(RushOps.Service).Issues()
-        Quit ..WriteJSON(obj)
+        Set sc = ..WriteJSON(obj)
     } Catch ex {
-        Quit ..Fail(500, ex.DisplayString())
+        Set sc = ..Fail(500, ex.DisplayString())
     }
+    Quit sc
 }
 
 ClassMethod Dashboard() As %Status
 {
+    Set sc = $$$OK
     Try {
         Set stream = ##class(%Stream.FileCharacter).%New()
-        Set sc = stream.LinkToFile("/external/src/dashboard.html")
-        If $$$ISERR(sc) Quit ..Fail(500, "dashboard.html not found")
-        Set %response.ContentType = "text/html"
-        Write stream.Read(2000000)
-        Quit $$$OK
+        Set fsc = stream.LinkToFile("/external/src/dashboard.html")
+        If $$$ISERR(fsc) {
+            Set sc = ..Fail(500, "dashboard.html not found")
+        } Else {
+            Set %response.ContentType = "text/html"
+            Write stream.Read(2000000)
+            Set sc = $$$OK
+        }
     } Catch ex {
-        Quit ..Fail(500, ex.DisplayString())
+        Set sc = ..Fail(500, ex.DisplayString())
     }
+    Quit sc
 }
 
 }

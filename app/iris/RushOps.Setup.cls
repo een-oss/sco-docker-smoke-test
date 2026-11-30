@@ -101,25 +101,48 @@ ClassMethod DDL() As %List
 /// Runs the Embedded Python loader (app/iris/load.py, mounted at /external/src/load.py).
 ClassMethod LoadData() As %Status
 {
+    Quit ..RunPythonScript("/external/src/load.py", "load")
+}
+
+/// Runs an Embedded Python script: tries %SYS.Python.Run on the source, then falls back to
+/// importing the script as a module after adding its folder to sys.path.
+ClassMethod RunPythonScript(path As %String, moduleName As %String) As %Status
+{
+    Set status = $$$OK
+    Write "  python: ", ##class(%SYS.Python).GetPythonVersion(), !
     Set stream = ##class(%Stream.FileCharacter).%New()
-    Set sc = stream.LinkToFile("/external/src/load.py")
+    Set sc = stream.LinkToFile(path)
     If $$$ISERR(sc) Quit sc
     Set code = stream.Read(2000000)
-    Set rc = ##class(%SYS.Python).Run(code)
-    If rc '= 0 Quit $$$ERROR($$$GeneralError, "embedded python loader returned "_rc)
-    Quit $$$OK
+    Write "  python: script ", path, " (", $LENGTH(code), " chars)", !
+    Set ran = 0
+    Try {
+        Set rc = ##class(%SYS.Python).Run(code)
+        Write "  python: Run returned ", rc, !
+        If rc = 0 Set ran = 1
+    } Catch ex {
+        Write "  python: Run failed: ", ex.DisplayString(), !
+    }
+    If ran Quit $$$OK
+    Try {
+        Set sys = ##class(%SYS.Python).Import("sys")
+        Do sys.path.insert(0, "/external/src")
+        Set mod = ##class(%SYS.Python).Import(moduleName)
+        If mod = 0 {
+            Set status = $$$ERROR($$$GeneralError, "python import returned 0 for "_moduleName)
+        } Else {
+            Write "  python: imported module ", moduleName, !
+        }
+    } Catch ex2 {
+        Set status = $$$ERROR($$$GeneralError, "python fallback failed: "_ex2.DisplayString())
+    }
+    Quit status
 }
 
 /// Runs the Embedded Python humidity ingest (app/iris/humidity.py).
 ClassMethod LoadHumidity() As %Status
 {
-    Set stream = ##class(%Stream.FileCharacter).%New()
-    Set sc = stream.LinkToFile("/external/src/humidity.py")
-    If $$$ISERR(sc) Quit sc
-    Set code = stream.Read(2000000)
-    Set rc = ##class(%SYS.Python).Run(code)
-    If rc '= 0 Quit $$$ERROR($$$GeneralError, "humidity ingest returned "_rc)
-    Quit $$$OK
+    Quit ..RunPythonScript("/external/src/humidity.py", "humidity")
 }
 
 /// Registers /api/rushops in the SC namespace with password + unauthenticated access.
