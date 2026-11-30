@@ -1,0 +1,52 @@
+name: rushops-ci
+on:
+  workflow_dispatch:
+  push:
+    paths-ignore:
+      - '**/*.md'
+jobs:
+  unit:
+    name: Reference rules (no Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run reference unit tests
+        run: python3 -m unittest discover -s tests -p 'test_reference.py' -v
+
+  integration:
+    name: Live SCO Community Edition integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: unit
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start SCO Community Edition stack
+        run: |
+          mkdir -p external && chmod -R 777 external
+          docker compose pull 2>&1 | tail -5
+          docker compose up -d
+          for i in $(seq 1 90); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:52773/csp/sys/%25CSP.Portal.Home.zen' || true)
+            echo "attempt $i http=$code"
+            case "$code" in 200|302|401) break;; esac
+            sleep 10
+          done
+          docker compose ps
+      - name: Install RushOps and load the CrunchCo dataset
+        run: docker compose exec -T sco bash /external/src/install.sh
+      - name: Verify API endpoints
+        run: |
+          curl -s -o /dev/null -w 'home      %{http_code}\n' http://localhost:52773/api/rushops/
+          curl -s -o /dev/null -w 'lot       %{http_code}\n' 'http://localhost:52773/api/rushops/lots/next?item=PART002'
+          curl -s -o /dev/null -w 'suppliers %{http_code}\n' http://localhost:52773/api/rushops/kpi/suppliers
+          curl -s -o /dev/null -w 'warehouse %{http_code}\n' http://localhost:52773/api/rushops/kpi/warehouse
+          curl -s -o /dev/null -w 'dashboard %{http_code}\n' http://localhost:52773/api/rushops/dashboard
+          echo '--- sample answers ---'
+          curl -s 'http://localhost:52773/api/rushops/lots/next?item=PART002' | head -c 600; echo
+          curl -s http://localhost:52773/api/rushops/kpi/suppliers | head -c 800; echo
+      - name: Integration tests against the live stack
+        run: python3 -m unittest tests.test_integration -v
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose logs --tail 100

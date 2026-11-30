@@ -1,0 +1,116 @@
+/// Installs the RushOps schema, loads the CrunchCo dataset and registers the REST application.
+Class RushOps.Setup Extends %RegisteredObject
+{
+
+/// Dataset snapshot date used as "today" when a caller does not pass asof.
+Parameter SNAPSHOTDATE = "2026-12-11";
+
+ClassMethod Init() As %Status
+{
+    Set sc = $$$OK
+    Write "== RushOps.Setup.Init ==", !
+    Set sc = ..CreateTables()
+    If $$$ISERR(sc) {
+        Write "FAIL tables: ", $system.Status.GetErrorText(sc), !
+        Quit sc
+    }
+    Write "tables: ok", !
+    Set sc = ..LoadData()
+    If $$$ISERR(sc) {
+        Write "FAIL load: ", $system.Status.GetErrorText(sc), !
+        Quit sc
+    }
+    Write "data: ok", !
+    Set sc = ..RegisterApp()
+    If $$$ISERR(sc) {
+        Write "FAIL app: ", $system.Status.GetErrorText(sc), !
+        Quit sc
+    }
+    Write "rest app: ok", !
+    Quit sc
+}
+
+ClassMethod CreateTables() As %Status
+{
+    Set ddl = ..DDL()
+    Set stmt = ##class(%SQL.Statement).%New()
+    For i = 1:1:$LISTLENGTH(ddl) {
+        Set sql = $LIST(ddl, i)
+        Set sc = stmt.%Prepare(sql)
+        If $$$ISERR(sc) {
+            Write "  ddl failed: ", sql, " -> ", $system.Status.GetErrorText(sc), !
+            Quit
+        }
+        Do stmt.%Execute()
+    }
+    Quit $$$OK
+}
+
+ClassMethod DDL() As %List
+{
+    Set l = ""
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.SalesShipmentLines")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.SalesShipments")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.SalesOrderLines")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.SalesOrders")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.SupplyShipmentLines")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.SupplyShipments")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.PurchaseOrderLines")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.PurchaseOrders")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.ProductInventory")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.InventoryThresholds")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.DemandPlan")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.BOM")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.Products")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.Locations")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.Customers")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.Carriers")
+    Set l = l_$LISTBUILD("DROP TABLE RushOps.Suppliers")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.Suppliers (ID VARCHAR(64) NOT NULL, Name VARCHAR(128), Type VARCHAR(64), Status VARCHAR(32), PrimaryLocation VARCHAR(64), PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.Customers (ID VARCHAR(64) NOT NULL, Name VARCHAR(128), Type VARCHAR(64), Status VARCHAR(32), PrimaryLocation VARCHAR(64), PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.Carriers (ID VARCHAR(64) NOT NULL, Name VARCHAR(128), Type VARCHAR(64), Status VARCHAR(32), PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.Locations (ID VARCHAR(64) NOT NULL, Name VARCHAR(128), Type VARCHAR(64), Status VARCHAR(32), Street VARCHAR(128), City VARCHAR(64), State VARCHAR(32), Country VARCHAR(32), Zip VARCHAR(16), Coordinates VARCHAR(64), PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.Products (ID VARCHAR(64) NOT NULL, Name VARCHAR(128), Type VARCHAR(64), Brand VARCHAR(64), Category VARCHAR(64), Family VARCHAR(64), ImageUrl VARCHAR(255), PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.ProductInventory (ID VARCHAR(80) NOT NULL, LocationId VARCHAR(64), ProductId VARCHAR(64), Quantity DOUBLE, UoM VARCHAR(16), ExpirationDate TIMESTAMP, PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE INDEX InvItemExp ON RushOps.ProductInventory (ProductId, ExpirationDate)")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.InventoryThresholds (ID VARCHAR(80) NOT NULL, LocationId VARCHAR(64), ProductId VARCHAR(64), UpperThreshold DOUBLE, LowerThreshold DOUBLE, PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.BOM (BomId VARCHAR(64) NOT NULL, ProductId VARCHAR(64), ItemId VARCHAR(64), ParentItemId VARCHAR(64), Quantity DOUBLE, UnitOfMeasure VARCHAR(16), IsAlternate VARCHAR(8), SubstituteFor VARCHAR(64), PRIMARY KEY (BomId))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.DemandPlan (ID VARCHAR(80) NOT NULL, Product VARCHAR(64), Location VARCHAR(64), StartDate TIMESTAMP, PeriodLength INTEGER, Quantity DOUBLE, QuantityUOM VARCHAR(16), PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.PurchaseOrders (ID VARCHAR(80) NOT NULL, SupplierId VARCHAR(64), Status VARCHAR(32), PlacedDate TIMESTAMP, ShipTo VARCHAR(64), OrderValue DOUBLE, ValueCurrency VARCHAR(8), RequestShipDate TIMESTAMP, RequestedDeliveryDate TIMESTAMP, PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.PurchaseOrderLines (ID VARCHAR(96) NOT NULL, OrderId VARCHAR(80), LineNumber INTEGER, ProductId VARCHAR(64), Quantity DOUBLE, UoM VARCHAR(16), Status VARCHAR(32), Value DOUBLE, Currency VARCHAR(8), PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.SupplyShipments (ID VARCHAR(80) NOT NULL, SupplierId VARCHAR(64), Status VARCHAR(32), CarrierID VARCHAR(64), OriginId VARCHAR(64), DestinationId VARCHAR(64), ShipDate TIMESTAMP, ETA TIMESTAMP, DeliveryDate TIMESTAMP, RequestedDeliveryDate TIMESTAMP, CommittedDeliveryDate TIMESTAMP, TransportMode VARCHAR(32), LatestCoordinate VARCHAR(64), PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE INDEX SupShipSupplier ON RushOps.SupplyShipments (SupplierId)")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.SupplyShipmentLines (ID VARCHAR(96) NOT NULL, ShipmentId VARCHAR(80), LineNumber INTEGER, OrderLineId VARCHAR(96), OrderId VARCHAR(80), OrderLineNumber INTEGER, ProductId VARCHAR(64), Quantity DOUBLE, UoM VARCHAR(16), PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.SalesOrders (ID VARCHAR(80) NOT NULL, CustomerId VARCHAR(64), Status VARCHAR(32), Type VARCHAR(32), PlacedDate TIMESTAMP, ShipTo VARCHAR(64), OrderValue DOUBLE, ValueCurrency VARCHAR(8), RequestShipDate TIMESTAMP, RequestedDeliveryDate TIMESTAMP, CommittedShipDate TIMESTAMP, CommittedDeliveryDate TIMESTAMP, PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.SalesOrderLines (ID VARCHAR(96) NOT NULL, OrderId VARCHAR(80), LineNumber INTEGER, ProductId VARCHAR(64), Quantity DOUBLE, UoM VARCHAR(16), Status VARCHAR(32), Value DOUBLE, Currency VARCHAR(8), PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.SalesShipments (ID VARCHAR(80) NOT NULL, CustomerId VARCHAR(64), Status VARCHAR(32), CarrierID VARCHAR(64), OriginId VARCHAR(64), DestinationId VARCHAR(64), ShipDate TIMESTAMP, ETA TIMESTAMP, DeliveryDate TIMESTAMP, RequestedDeliveryDate TIMESTAMP, CommittedDeliveryDate TIMESTAMP, TransportMode VARCHAR(32), LatestCoordinate VARCHAR(64), PRIMARY KEY (ID))")
+    Set l = l_$LISTBUILD("CREATE TABLE RushOps.SalesShipmentLines (ID VARCHAR(96) NOT NULL, ShipmentId VARCHAR(80), LineNumber INTEGER, OrderLineId VARCHAR(96), OrderId VARCHAR(80), OrderLineNumber INTEGER, ProductId VARCHAR(64), Quantity DOUBLE, UoM VARCHAR(16), PRIMARY KEY (ID))")
+    Quit l
+}
+
+/// Runs the Embedded Python loader (app/iris/load.py, mounted at /external/src/load.py).
+ClassMethod LoadData() As %Status
+{
+    Set stream = ##class(%Stream.FileCharacter).%New()
+    Set sc = stream.LinkToFile("/external/src/load.py")
+    If $$$ISERR(sc) Quit sc
+    Set code = stream.Read(2000000)
+    Set rc = ##class(%SYS.Python).Run(code)
+    If rc '= 0 Quit $$$ERROR($$$GeneralError, "embedded python loader returned "_rc)
+    Quit $$$OK
+}
+
+/// Registers /api/rushops in the SC namespace with password + unauthenticated access.
+ClassMethod RegisterApp() As %Status
+{
+    Set props("NameSpace") = "SC"
+    Set props("DispatchClass") = "RushOps.REST"
+    Set props("AutheEnabled") = 96
+    Set props("Enabled") = 1
+    Set props("Description") = "RushOps holiday rush API"
+    Set sc = ##class(Security.Applications).Create("/api/rushops", .props)
+    If $$$ISERR(sc) Set sc = ##class(Security.Applications).Modify("/api/rushops", .props)
+    Quit sc
+}
+
+}
