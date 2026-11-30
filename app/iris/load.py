@@ -210,43 +210,37 @@ def sql_literal(value):
 
 
 def ingest_humidity():
+    """Insert humidity readings and one issue per hour at or above the threshold.
+    Selection happens in Python; only INSERTs touch SQL (the proven path from the data load)."""
     try:
         readings, source = fetch_online()
-    except Exception as exc:  # offline runner or API change: use the recorded feed
+    except Exception as exc:
         print("open-meteo unavailable (%s); using recorded sample feed" % exc)
         readings, source = fetch_fallback()
 
-    iris.sql.exec("DELETE FROM RushOps.HumidityReadings")
-    iris.sql.exec("DELETE FROM RushOps.Issues")
+    raised = 0
     for r in readings:
+        when = normalize_time(r["time"])
+        pct = float(r["humidity"])
         iris.sql.exec(
             "INSERT INTO RushOps.HumidityReadings (LocationId, ReadingTime, HumidityPct, Source) VALUES (%s,%s,%s,%s)"
-            % (sql_literal(HUM_LOCATION), sql_literal(normalize_time(r["time"])),
-               sql_literal(float(r["humidity"])), sql_literal(source)))
-
-    rows = iris.sql.exec(
-        "SELECT ReadingTime, HumidityPct FROM RushOps.HumidityReadings WHERE HumidityPct >= %s ORDER BY ReadingTime"
-        % sql_literal(float(THRESHOLD)))
-    raised = 0
-    for row in rows:
-        when = str(row[0])
-        pct = float(row[1])
-        severity = "Critical" if pct >= CRITICAL else "High"
-        iris.sql.exec(
-            "INSERT INTO RushOps.Issues (IssueId, LocationId, CreatedAt, Severity, Message, Status) VALUES (%s,%s,%s,%s,%s,%s)"
-            % (sql_literal("HUM-%s" % when.replace(" ", "T")), sql_literal(HUM_LOCATION), sql_literal(when),
-               sql_literal(severity),
-               sql_literal("Humidity %.0f%% forecast at %s. Move cookies and soft goods to the dry aisle and check seals." % (pct, when)),
-               sql_literal("Open")))
-        raised += 1
-    print("humidity ingest: %d readings from %s, %d issues at or above %.0f%%" % (len(readings), source, raised, THRESHOLD))
+            % (sql_literal(HUM_LOCATION), sql_literal(when), sql_literal(pct), sql_literal(source)))
+        if pct >= THRESHOLD:
+            severity = "Critical" if pct >= CRITICAL else "High"
+            message = ("Humidity %.0f%% forecast at %s. Move cookies and soft goods to the dry aisle "
+                       "and check seals." % (pct, when))
+            iris.sql.exec(
+                "INSERT INTO RushOps.Issues (IssueId, LocationId, CreatedAt, Severity, Message, Status) VALUES (%s,%s,%s,%s,%s,%s)"
+                % (sql_literal("HUM-" + when.replace(" ", "T")), sql_literal(HUM_LOCATION), sql_literal(when),
+                   sql_literal(severity), sql_literal(message), sql_literal("Open")))
+            raised += 1
+    print("humidity ingest: %d readings from %s, %d issues at or above %.0f%%"
+          % (len(readings), source, raised, THRESHOLD))
     return raised
-
 
 
 try:
     raised = ingest_humidity()
 except Exception:
-    print("humidity ingest failed:")
-    traceback.print_exc()
+    print("humidity ingest failed:\n" + traceback.format_exc())
     raise
