@@ -127,13 +127,24 @@ ClassMethod RunPythonScript(path As %String, moduleName As %String) As %Status
 /// Registers /api/rushops in the SC namespace with password + unauthenticated access.
 ClassMethod RegisterApp() As %Status
 {
-    Set props("NameSpace") = "SC"
-    Set props("DispatchClass") = "RushOps.REST"
-    Set props("AutheEnabled") = 96
-    Set props("Enabled") = 1
-    Set props("Description") = "RushOps holiday rush API"
-    Set sc = ##class(Security.Applications).Create("/api/rushops", .props)
-    If $$$ISERR(sc) Set sc = ##class(Security.Applications).Modify("/api/rushops", .props)
+    Set oldNS = $NAMESPACE
+    Set sc = $$$OK
+    Set $NAMESPACE = "%SYS"
+    Try {
+        Set props("NameSpace") = "SC"
+        Set props("DispatchClass") = "RushOps.REST"
+        Set props("AutheEnabled") = 96
+        Set props("Enabled") = 1
+        Set props("Description") = "RushOps holiday rush API"
+        Set sc = ##class(Security.Applications).Create("/api/rushops", .props)
+        If $$$ISERR(sc) {
+            Write "  create said: ", $system.Status.GetErrorText(sc), !
+            Set sc = ##class(Security.Applications).Modify("/api/rushops", .props)
+        }
+    } Catch ex {
+        Set sc = $$$ERROR($$$GeneralError, "web app registration failed: "_ex.DisplayString())
+    }
+    Set $NAMESPACE = oldNS
     Quit sc
 }
 
