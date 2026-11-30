@@ -53,6 +53,14 @@ def normalize_time(value):
     return value
 
 
+def sql_literal(value):
+    if value is None:
+        return "NULL"
+    if isinstance(value, float):
+        return repr(value)
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 def ingest():
     try:
         readings, source = fetch_online()
@@ -64,22 +72,24 @@ def ingest():
     iris.sql.exec("DELETE FROM RushOps.Issues")
     for r in readings:
         iris.sql.exec(
-            "INSERT INTO RushOps.HumidityReadings (LocationId, ReadingTime, HumidityPct, Source) VALUES (?,?,?,?)",
-            LOCATION, normalize_time(r["time"]), float(r["humidity"]), source)
+            "INSERT INTO RushOps.HumidityReadings (LocationId, ReadingTime, HumidityPct, Source) VALUES (%s,%s,%s,%s)"
+            % (sql_literal(LOCATION), sql_literal(normalize_time(r["time"])),
+               sql_literal(float(r["humidity"])), sql_literal(source)))
 
     rows = iris.sql.exec(
-        "SELECT ReadingTime, HumidityPct FROM RushOps.HumidityReadings WHERE HumidityPct >= ? ORDER BY ReadingTime",
-        THRESHOLD)
+        "SELECT ReadingTime, HumidityPct FROM RushOps.HumidityReadings WHERE HumidityPct >= %s ORDER BY ReadingTime"
+        % sql_literal(float(THRESHOLD)))
     raised = 0
     for row in rows:
         when = str(row[0])
         pct = float(row[1])
         severity = "Critical" if pct >= CRITICAL else "High"
         iris.sql.exec(
-            "INSERT INTO RushOps.Issues (IssueId, LocationId, CreatedAt, Severity, Message, Status) VALUES (?,?,?,?,?,?)",
-            "HUM-%s" % when.replace(" ", "T"), LOCATION, when, severity,
-            "Humidity %.0f%% forecast at %s. Move cookies and soft goods to the dry aisle and check seals." % (pct, when),
-            "Open")
+            "INSERT INTO RushOps.Issues (IssueId, LocationId, CreatedAt, Severity, Message, Status) VALUES (%s,%s,%s,%s,%s,%s)"
+            % (sql_literal("HUM-%s" % when.replace(" ", "T")), sql_literal(LOCATION), sql_literal(when),
+               sql_literal(severity),
+               sql_literal("Humidity %.0f%% forecast at %s. Move cookies and soft goods to the dry aisle and check seals." % (pct, when)),
+               sql_literal("Open")))
         raised += 1
     print("humidity ingest: %d readings from %s, %d issues at or above %.0f%%" % (len(readings), source, raised, THRESHOLD))
     return raised

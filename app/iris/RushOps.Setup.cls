@@ -115,15 +115,6 @@ ClassMethod RunPythonScript(path As %String, moduleName As %String) As %Status
     If $$$ISERR(sc) Quit sc
     Set code = stream.Read(2000000)
     Write "  python: script ", path, " (", $LENGTH(code), " chars)", !
-    Set ran = 0
-    Try {
-        Set rc = ##class(%SYS.Python).Run(code)
-        Write "  python: Run returned ", rc, !
-        If rc = 0 Set ran = 1
-    } Catch ex {
-        Write "  python: Run failed: ", ex.DisplayString(), !
-    }
-    If ran Quit $$$OK
     Try {
         Set sys = ##class(%SYS.Python).Import("sys")
         Do sys.path.insert(0, "/external/src")
@@ -134,7 +125,7 @@ ClassMethod RunPythonScript(path As %String, moduleName As %String) As %Status
             Write "  python: imported module ", moduleName, !
         }
     } Catch ex2 {
-        Set status = $$$ERROR($$$GeneralError, "python fallback failed: "_ex2.DisplayString())
+        Set status = $$$ERROR($$$GeneralError, "python import failed: "_ex2.DisplayString())
     }
     Quit status
 }

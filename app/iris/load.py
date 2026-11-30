@@ -109,19 +109,28 @@ def norm_str(value):
     return v if v else None
 
 
+def sql_literal(value):
+    """Render a value as a SQL literal. Parameters are avoided because IRIS wraps None
+    and mixed Python types inconsistently through iris.sql.exec bindings."""
+    if value is None:
+        return "NULL"
+    if isinstance(value, float):
+        return repr(value)
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 def load_one(filename, table, cols):
     with open(BASE + "/" + filename, newline="", encoding="utf-8-sig") as fh:
         rows = list(csv.DictReader(fh))
     names = [c[1] for c in cols]
-    sql = "INSERT INTO %s (%s) VALUES (%s)" % (
-        table, ",".join(names), ",".join(["?"] * len(names)))
+    prefix = "INSERT INTO %s (%s) VALUES (" % (table, ",".join(names))
     loaded = 0
     for row in rows:
         vals = []
         for header, _col, kind in cols:
             raw = row.get(header)
             vals.append(norm_date(raw) if kind == D else norm_num(raw) if kind == N else norm_str(raw))
-        iris.sql.exec(sql, *vals)
+        iris.sql.exec(prefix + ",".join(sql_literal(v) for v in vals) + ")")
         loaded += 1
     print("loaded %-32s %6d rows" % (table, loaded))
     return loaded
