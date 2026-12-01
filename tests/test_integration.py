@@ -25,9 +25,16 @@ PASSWORD = os.environ.get("RUSHOPS_PASS", "SYS")
 
 
 def _open(path):
-    req = urllib.request.Request(BASE + path)
+    # The demo app allows unauthenticated access; fall back to basic auth when the
+    # stack still demands credentials (401/403), so the tests pass in both postures.
+    try:
+        return urllib.request.urlopen(urllib.request.Request(BASE + path), timeout=30)
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (401, 403):
+            raise
     import base64
     token = base64.b64encode(("%s:%s" % (USER, PASSWORD)).encode()).decode()
+    req = urllib.request.Request(BASE + path)
     req.add_header("Authorization", "Basic " + token)
     return urllib.request.urlopen(req, timeout=30)
 

@@ -2,7 +2,7 @@
 
 **TL;DR:** RushOps runs on InterSystems Supply Chain Orchestrator Community Edition. It loads the CrunchCo
 Holiday Rush dataset into IRIS SQL, serves a REST API that answers "which lot do I pack next?" and computes
-supplier on-time KPIs, and ships a one-screen Monday-morning dashboard for Sam. Everything below is verified
+supplier on-time KPIs, and ships a one-screen operational overview dashboard for Sam. Everything below is verified
 by CI against the real dataset on a live SCO stack.
 
 ```
@@ -15,7 +15,7 @@ open http://localhost:52773/api/rushops/dashboard
 
 Sam manages one warehouse in the middle of the holiday rush. Three things bite him every December:
 late supplier deliveries, stock that expires before it ships, and no single screen that shows what to do
-first on a Monday morning. RushOps turns the snapshot data into those three answers.
+first when the shift starts. RushOps turns the snapshot data into those three answers.
 
 ## What it does
 
@@ -75,6 +75,11 @@ open http://localhost:52773/api/rushops/dashboard
 ```
 
 SMP login for the underlying IRIS instance: `superuser` / `SYS`, namespace `SC`.
+
+Demo auth posture: the API answers anonymous requests on purpose. The installer registers `/api/rushops`
+with password + unauthenticated auth, enables IRIS's `UnknownUser`, and grants public READ on the SC
+database resources, so the dashboard works with no login. This is throwaway-CI posture, not production
+practice.
 
 ## Tests
 

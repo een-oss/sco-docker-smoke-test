@@ -133,7 +133,7 @@ ClassMethod RegisterApp() As %Status
     Try {
         Set props("NameSpace") = "SC"
         Set props("DispatchClass") = "RushOps.REST"
-        Set props("AutheEnabled") = 64
+        Set props("AutheEnabled") = 96
         Set props("Enabled") = 1
         Set props("Description") = "RushOps holiday rush API"
         Set sc = ##class(Security.Applications).Create("/api/rushops", .props)
@@ -141,8 +141,61 @@ ClassMethod RegisterApp() As %Status
             Write "  create said: ", $system.Status.GetErrorText(sc), !
             Set sc = ##class(Security.Applications).Modify("/api/rushops", .props)
         }
+        If $$$ISERR(sc) Quit sc
+        Set sc = ..EnableDemoAccess()
     } Catch ex {
         Set sc = $$$ERROR($$$GeneralError, "web app registration failed: "_ex.DisplayString())
+    }
+    Set $NAMESPACE = oldNS
+    Quit sc
+}
+
+/// Demo posture for the throwaway CI container: anonymous requests run as UnknownUser,
+/// which must be enabled and hold READ on the SC database resources, otherwise every
+/// endpoint answers 403. Never do this against real data.
+ClassMethod EnableDemoAccess() As %Status
+{
+    Set oldNS = $NAMESPACE
+    Set $NAMESPACE = "%SYS"
+    Set sc = $$$OK
+    Try {
+        If ##class(Security.Users).Exists("UnknownUser") {
+            Set user = ##class(Security.Users).%OpenId("UnknownUser")
+            If 'user.Enabled {
+                Set user.Enabled = 1
+                Set sc = user.%Save()
+                If $$$ISERR(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
+                Write "  unknownuser: enabled", !
+            } Else {
+                Write "  unknownuser: already enabled", !
+            }
+        } Else {
+            Write "  unknownuser: account not found", !
+        }
+        Set ns = ##class(Config.Namespaces).%OpenId("SC")
+        If ns = "" Throw ##class(%Exception.General).%New("namespace missing", "SC")
+        Kill dbs
+        Set dbs(ns.Globals) = 1
+        Set dbs(ns.Routines) = 1
+        Set db = ""
+        For {
+            Set db = $ORDER(dbs(db))
+            Quit:db=""
+            Set resName = "%DB_" _ db
+            If ##class(Security.Resources).Exists(resName) {
+                Set res = ##class(Security.Resources).%OpenId(resName)
+                If res.PublicPermission '= 1 {
+                    Set res.PublicPermission = 1
+                    Set sc = res.%Save()
+                    If $$$ISERR(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
+                }
+                Write "  resource ", resName, ": public read", !
+            } Else {
+                Write "  resource ", resName, ": not found", !
+            }
+        }
+    } Catch ex {
+        Set sc = $$$ERROR($$$GeneralError, "demo access setup failed: "_ex.DisplayString())
     }
     Set $NAMESPACE = oldNS
     Quit sc
