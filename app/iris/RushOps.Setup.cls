@@ -27,6 +27,35 @@ ClassMethod Init() As %Status
         Quit sc
     }
     Write "rest app: ok", !
+    Set sc = ..GrantSqlAccess()
+    If $$$ISERR(sc) {
+        Write "FAIL grants: ", $system.Status.GetErrorText(sc), !
+        Quit sc
+    }
+    Write "grants: ok", !
+    Quit sc
+}
+
+/// Grants SELECT on every RushOps table to the RushOpsDemo role. Database-resource
+/// access alone is not enough: embedded SQL checks table-level SQL privileges, and
+/// anonymous callers only carry RushOpsDemo through the app's MatchRoles.
+ClassMethod GrantSqlAccess() As %Status
+{
+    Set tables = $LISTBUILD("Suppliers", "Customers", "Carriers", "Locations", "Products", "ProductInventory", "InventoryThresholds", "BOM", "DemandPlan", "PurchaseOrders", "PurchaseOrderLines", "SupplyShipments", "SupplyShipmentLines", "SalesOrders", "SalesOrderLines", "SalesShipments", "SalesShipmentLines", "HumidityReadings", "Issues")
+    Set sc = $$$OK
+    For i = 1:1:$LISTLENGTH(tables) {
+        Set sql = "GRANT SELECT ON RushOps." _ $LIST(tables, i) _ " TO RushOpsDemo"
+        Set stmt = ##class(%SQL.Statement).%New()
+        Set sc = stmt.%Prepare(sql)
+        If $$$ISOK(sc) {
+            Set rs = stmt.%Execute()
+            If rs.%SQLCODE < 0 Set sc = $$$ERROR($$$GeneralError, "grant failed: " _ sql _ " SQLCODE=" _ rs.%SQLCODE _ " " _ rs.%Message)
+        }
+        If $$$ISERR(sc) {
+            Write "  grant failed: ", sql, " -> ", $system.Status.GetErrorText(sc), !
+            Quit
+        }
+    }
     Quit sc
 }
 
