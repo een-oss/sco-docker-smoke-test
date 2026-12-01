@@ -141,8 +141,9 @@ ClassMethod RegisterApp() As %Status
             Write "  create said: ", $system.Status.GetErrorText(sc), !
             Set sc = ##class(Security.Applications).Modify("/api/rushops", .props)
         }
-        If $$$ISERR(sc) Quit sc
-        Set sc = ..EnableDemoAccess()
+        If $$$ISOK(sc) {
+            Set sc = ..EnableDemoAccess()
+        }
     } Catch ex {
         Set sc = $$$ERROR($$$GeneralError, "web app registration failed: "_ex.DisplayString())
     }
@@ -171,9 +172,8 @@ ClassMethod EnableDemoAccess() As %Status
         If $$$ISERR(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
         Write "  namespace SC globals db: ", $GET(nsprops("Globals")), ", routines db: ", $GET(nsprops("Routines")), !
         Kill dbs
-        Set dbs($GET(nsprops("Globals"))) = 1
-        Set dbs($GET(nsprops("Routines"))) = 1
-        Kill dbs("")
+        If $GET(nsprops("Globals")) '= "" Set dbs(nsprops("Globals")) = 1
+        If $GET(nsprops("Routines")) '= "" Set dbs(nsprops("Routines")) = 1
         If '$DATA(dbs) {
             Write "  namespace db lookup empty; falling back to SC", !
             Set dbs("SC") = 1
