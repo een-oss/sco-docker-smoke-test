@@ -57,6 +57,45 @@ ClassMethod EncodingProbe()
     Set sc = st.%Prepare("INSERT INTO RushOps.EncProbe (ID,TS) VALUES ('param',?)")
     If $$$ISOK(sc) { Set rs = st.%Execute("2027-01-02 16:48:00") If rs.%SQLCODE < 0 Write "insert param SQLCODE=", rs.%SQLCODE, " ", rs.%Message, ! }
     Do ..Q("ENCODING-RESULT", "SELECT ID, TS, %INTERNAL(TS) AS I FROM RushOps.EncProbe ORDER BY ID")
+    // Comparison forms against the 4 identical probe rows (true value 2027-01-02 16:48:00):
+    // each must return 4 for the low boundary and 0 for the high boundary.
+    Do ..Cmp("literal", "'2027-01-02 00:00:00'", "'2027-01-03 00:00:00'")
+    Do ..Cmp("escape", "{ts '2027-01-02 00:00:00'}", "{ts '2027-01-03 00:00:00'}")
+    Do ..Cmp("cast", "CAST('2027-01-02 00:00:00' AS TIMESTAMP)", "CAST('2027-01-03 00:00:00' AS TIMESTAMP)")
+    Do ..Cmp("toposix", "TO_POSIXTIME('2027-01-02 00:00:00')", "TO_POSIXTIME('2027-01-03 00:00:00')")
+    Do ..Cmp("rawnum", "1154720353406846976", "1154720439006846976")
+    Do ..Cmp("external", "'2027-01-02 00:00:00'", "'2027-01-03 00:00:00'", 1)
+    // Does DATETIME map to a different (classic $H) storage type in this build?
+    Do st.%Prepare("DROP TABLE RushOps.EncProbe2")
+    Do st.%Execute()
+    Set sc = st.%Prepare("CREATE TABLE RushOps.EncProbe2 (ID VARCHAR(8) NOT NULL, TS DATETIME, PRIMARY KEY (ID))")
+    If $$$ISOK(sc) {
+        Do st.%Execute()
+        Set sc = st.%Prepare("INSERT INTO RushOps.EncProbe2 (ID,TS) VALUES ('bare','2027-01-02 16:48:00')")
+        If $$$ISOK(sc) { Set rs = st.%Execute() If rs.%SQLCODE < 0 Write "probe2 insert SQLCODE=", rs.%SQLCODE, " ", rs.%Message, ! }
+        Do ..Q("DATETIME-RESULT", "SELECT ID, TS, %INTERNAL(TS) AS I FROM RushOps.EncProbe2")
+        Do ..Q("DATETIME-CMP", "SELECT COUNT(*) AS C FROM RushOps.EncProbe2 WHERE TS >= '2027-01-02 00:00:00'")
+    } Else {
+        Write "probe2 ddl: ", $system.Status.GetErrorText(sc), !
+    }
+    // Output formatting: ODBC select mode should render the stored value as ISO text.
+    Set st3 = ##class(%SQL.Statement).%New()
+    Set st3.%SelectMode = 1
+    Do st3.%Prepare("SELECT ID, TS FROM RushOps.EncProbe WHERE ID = 'bare'")
+    Set rs3 = st3.%Execute()
+    If rs3.%Next() Write "odbc-mode read: ", rs3.%Get("TS"), !
+}
+
+/// Runs COUNT(*) with TS >= low and TS >= high in the given comparison form and prints both.
+/// When external=1 the comparison is done on %EXTERNAL(TS) (display-domain string compare).
+ClassMethod Cmp(label As %String, low As %String, high As %String, external As %Boolean = 0)
+{
+    Set field = $SELECT(external:"%EXTERNAL(TS)", 1:"TS")
+    Set st = ##class(%SQL.Statement).%New()
+    Set sc = st.%Prepare("SELECT SUM(CASE WHEN " _ field _ " >= " _ low _ " THEN 1 ELSE 0 END) AS LOWC, SUM(CASE WHEN " _ field _ " >= " _ high _ " THEN 1 ELSE 0 END) AS HIGHC FROM RushOps.EncProbe")
+    If $$$ISERR(sc) { Write "cmp ", label, ": prepare: ", $system.Status.GetErrorText(sc), ! Quit }
+    Set rs = st.%Execute()
+    If rs.%Next() Write "cmp ", label, ": >=low=", rs.%Get("LOWC"), " >=high=", rs.%Get("HIGHC"), " (want 4 / 0)", !
 }
 
 /// Same query as RushOps.Service.NextLot: once parameter-bound, once with literals.
