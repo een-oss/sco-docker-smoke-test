@@ -71,7 +71,7 @@
       <div class="note" id="expiringNote">share of in-stock units</div>
     </div>
     <div class="card">
-      <div class="label">Peak humidity (next 72h)</div>
+      <div class="label" id="humidityLabel">Peak humidity</div>
       <div class="value" id="humidityPeak">-</div>
       <div class="note" id="humidityNote">peak relative humidity</div>
     </div>
@@ -92,6 +92,7 @@
 
   <section>
     <h2>Humidity issues for the warehouse</h2>
+    <div class="muted" id="issuesNote" style="font-size:12px;margin-bottom:8px"></div>
     <table>
       <thead><tr><th>When</th><th>Severity</th><th>Issue</th></tr></thead>
       <tbody id="issueRows"><tr><td colspan="3" class="muted">loading...</td></tr></tbody>
@@ -126,7 +127,8 @@ function fmt(n) { return Number(n).toLocaleString("en-US"); }
 function pct(n) { return Number(n).toFixed(1) + "%"; }
 function colorFor(p) { return p >= 90 ? "var(--good)" : p >= 70 ? "var(--warn)" : "var(--bad)"; }
 
-fetch(API + "/kpi/warehouse" + q).then(r => r.json()).then(w => {
+const warehouseP = fetch(API + "/kpi/warehouse" + q).then(r => r.json());
+warehouseP.then(w => {
   document.getElementById("asofBadge").textContent = "as of " + w.asOf;
   const late = document.getElementById("lateOrders");
   late.textContent = fmt(w.lateSalesOrders);
@@ -161,15 +163,27 @@ fetch(API + "/kpi/suppliers" + q).then(r => r.json()).then(d => {
 });
 
 fetch(API + "/humidity").then(r => r.json()).then(h => {
-  const el = document.getElementById("humidityPeak");
-  const peak = h.peakHumidity || 0;
-  el.textContent = peak ? peak.toFixed(0) + "%" : "n/a";
-  el.className = "value " + (peak >= 80 ? "v-bad" : peak >= 70 ? "v-warn" : "v-good");
-  const srcMap = { "open-meteo": "Open-Meteo live forecast", "recorded-sample-scenario": "scenario sample feed" };
-  const src = (h.sources || []).map(x => srcMap[x] || x).join(", ");
-  document.getElementById("humidityNote").textContent =
-    "peak of " + (h.readings || 0) + " hourly readings; " + (h.openIssues || 0) +
-    " hours at or above 70%" + (src ? "; " + src : "");
+  warehouseP.then(w => {
+    const asof = w.asOf || "";
+    const el = document.getElementById("humidityPeak");
+    const peak = h.peakHumidity || 0;
+    el.textContent = peak ? peak.toFixed(0) + "%" : "n/a";
+    el.className = "value " + (peak >= 80 ? "v-bad" : peak >= 70 ? "v-warn" : "v-good");
+    const srcMap = { "open-meteo": "Open-Meteo live forecast", "recorded-sample-scenario": "scenario sample feed" };
+    const src = (h.sources || []).map(x => srcMap[x] || x).join(", ");
+    const win = (h.firstReading || "?") + " to " + (h.lastReading || "?");
+    // The weather feed runs on its own clock: a live forecast is relative to the real
+    // "now", the bundled sample feed is re-based on the snapshot date. Say which one
+    // this is instead of implying the window starts at the inventory as-of date.
+    const aligned = h.firstReading && asof && h.firstReading.slice(0, 10) >= asof;
+    const clockNote = aligned ? ", aligned to the snapshot date" : " (weather clock, not the " + asof + " snapshot)";
+    document.getElementById("humidityLabel").textContent =
+      aligned ? "Peak humidity (next 72h from as-of)" : "Peak humidity (72h weather-clock window)";
+    document.getElementById("humidityNote").textContent =
+      "peak of " + (h.readings || 0) + " hourly readings; " + (h.openIssues || 0) +
+      " hours at or above 70%; " + src + ", " + win + clockNote;
+    document.getElementById("issuesNote").textContent = src + " window " + win + clockNote;
+  });
 });
 
 fetch(API + "/issues").then(r => r.json()).then(d => {
