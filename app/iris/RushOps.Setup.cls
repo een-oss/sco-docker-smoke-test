@@ -152,8 +152,10 @@ ClassMethod RegisterApp() As %Status
 }
 
 /// Demo posture for the throwaway CI container: anonymous requests run as UnknownUser,
-/// which must be enabled and hold READ on the SC database resources, otherwise every
-/// endpoint answers 403. Never do this against real data.
+/// which must be enabled and hold database privileges, otherwise every endpoint
+/// answers 403. The RushOpsDemo role carries RW on the SC database resources and is
+/// granted to every caller of /api/rushops through the application's MatchRoles.
+/// Never do this against real data.
 ClassMethod EnableDemoAccess() As %Status
 {
     Set oldNS = $NAMESPACE
@@ -178,21 +180,33 @@ ClassMethod EnableDemoAccess() As %Status
             Write "  namespace db lookup empty; falling back to SC", !
             Set dbs("SC") = 1
         }
+        Set resources = ""
         Set db = ""
         For {
             Set db = $ORDER(dbs(db))
             Quit:db=""
             Set resName = "%DB_" _ $ZCONVERT(db, "U")
             If ##class(Security.Resources).Exists(resName) {
-                Kill rprops
-                Set rprops("PublicPermission") = 1
-                Set sc = ##class(Security.Resources).Modify(resName, .rprops)
-                If $$$ISERR(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
-                Write "  resource ", resName, ": public read", !
+                Set resources = resources _ $SELECT(resources="":"", 1:",") _ resName _ ":RW"
             } Else {
                 Write "  resource ", resName, ": not found", !
             }
         }
+        If resources = "" Throw ##class(%Exception.General).%New("no database resources found", "SC")
+        If ##class(Security.Roles).Exists("RushOpsDemo") {
+            Kill rl
+            Set rl("Resources") = resources
+            Set sc = ##class(Security.Roles).Modify("RushOpsDemo", .rl)
+        } Else {
+            Set sc = ##class(Security.Roles).Create("RushOpsDemo", "RushOps demo anonymous access", resources)
+        }
+        If $$$ISERR(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
+        Write "  role RushOpsDemo: ", resources, !
+        Kill app
+        Set app("MatchRoles") = ":RushOpsDemo"
+        Set sc = ##class(Security.Applications).Modify("/api/rushops", .app)
+        If $$$ISERR(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
+        Write "  matchroles: :RushOpsDemo on /api/rushops", !
     } Catch ex {
         Set sc = $$$ERROR($$$GeneralError, "demo access setup failed: "_ex.DisplayString())
     }
