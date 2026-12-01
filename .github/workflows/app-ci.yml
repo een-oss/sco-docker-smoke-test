@@ -38,11 +38,19 @@ jobs:
       - name: Verify API endpoints
         run: |
           # Anonymous probes must answer 200: the demo app is unauthenticated on purpose.
+          fail=0
           for path in '/' '/lots/next?item=PART002' '/kpi/suppliers' '/kpi/warehouse' '/dashboard' '/humidity'; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:52773/api/rushops$path")
+            code=$(curl -s -o /tmp/resp.txt -w '%{http_code}' "http://localhost:52773/api/rushops$path")
             echo "$code  $path"
-            [ "$code" = 200 ] || exit 1
+            if [ "$code" != 200 ]; then
+              fail=1
+              echo '--- response headers ---'
+              curl -sI "http://localhost:52773/api/rushops$path"
+              echo '--- response body ---'
+              head -c 1500 /tmp/resp.txt; echo
+            fi
           done
+          [ "$fail" = 0 ] || exit 1
           echo '--- sample answers ---'
           curl -s 'http://localhost:52773/api/rushops/lots/next?item=PART002' | head -c 600; echo
           curl -s http://localhost:52773/api/rushops/kpi/suppliers | head -c 800; echo
