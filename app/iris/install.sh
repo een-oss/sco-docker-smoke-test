@@ -13,6 +13,8 @@ if grep -qE 'ERROR #|FAIL ' /tmp/rushops-setup.log; then
   exit 1
 fi
 
+run 'do ##class(RushOps.SelfCheck).Run()'
+
 diag() { echo "--- diag: $1"; echo "$1" | timeout 120 iris session IRIS -U %SYS 2>&1 | tail -60; }
 diag 'do ##class(Security.Applications).Get("/api/rushops",.p) zwrite p'
 diag 'do ##class(Security.Users).Get("UnknownUser",.u) write "enabled=",u("Enabled"),!'
