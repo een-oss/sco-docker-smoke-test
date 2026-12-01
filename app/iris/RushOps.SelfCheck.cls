@@ -6,6 +6,7 @@ Class RushOps.SelfCheck Extends %RegisteredObject
 
 ClassMethod Run() As %Status
 {
+    Do ..EncodingProbe()
     Do ..Q("INVENTORY-TOP5", "SELECT TOP 5 ID, ProductId, Quantity, ExpirationDate, %INTERNAL(ExpirationDate) AS I FROM RushOps.ProductInventory ORDER BY ID")
     Do ..Q("INVENTORY-COUNTS", "SELECT COUNT(*) AS C, SUM(CASE WHEN ExpirationDate < '2027-01-02 00:00:00' THEN 1 ELSE 0 END) AS BEFOREBOUNDARY, SUM(CASE WHEN ExpirationDate >= '2027-01-02 00:00:00' THEN 1 ELSE 0 END) AS ATORAFTER FROM RushOps.ProductInventory")
     Do ..Q("PART002-LOTS", "SELECT ID, Quantity, ExpirationDate, %INTERNAL(ExpirationDate) AS I FROM RushOps.ProductInventory WHERE ProductId = 'PART002' ORDER BY ExpirationDate")
@@ -31,6 +32,31 @@ ClassMethod Q(label As %String, sql As %String)
         }
         Write line, !
     }
+}
+
+/// Finds which literal form stores a real timestamp: the bridge mangled bare
+/// 'YYYY-MM-DD HH:MM:SS' string literals into giant integers, so try every encoding.
+ClassMethod EncodingProbe()
+{
+    Write "== ENCODING-PROBE ==", !
+    Set st = ##class(%SQL.Statement).%New()
+    Do st.%Prepare("DROP TABLE RushOps.EncProbe")
+    Do st.%Execute()
+    Set sc = st.%Prepare("CREATE TABLE RushOps.EncProbe (ID VARCHAR(16) NOT NULL, TS TIMESTAMP, PRIMARY KEY (ID))")
+    If $$$ISERR(sc) { Write "probe ddl: ", $system.Status.GetErrorText(sc), ! Quit }
+    Do st.%Execute()
+    Set ins(1) = "INSERT INTO RushOps.EncProbe (ID,TS) VALUES ('bare','2027-01-02 16:48:00')"
+    Set ins(2) = "INSERT INTO RushOps.EncProbe (ID,TS) VALUES ('escape',{ts '2027-01-02 16:48:00'})"
+    Set ins(3) = "INSERT INTO RushOps.EncProbe (ID,TS) VALUES ('cast',CAST('2027-01-02 16:48:00' AS TIMESTAMP))"
+    Set ins(4) = "INSERT INTO RushOps.EncProbe (ID,TS) VALUES ('tots',TO_TIMESTAMP('2027-01-02 16:48:00'))"
+    For i = 1:1:4 {
+        Set sc = st.%Prepare(ins(i))
+        If $$$ISOK(sc) { Set rs = st.%Execute() If rs.%SQLCODE < 0 Write "insert ", i, " SQLCODE=", rs.%SQLCODE, " ", rs.%Message, ! }
+        If $$$ISERR(sc) { Write "insert ", i, " prepare: ", $system.Status.GetErrorText(sc), ! }
+    }
+    Set sc = st.%Prepare("INSERT INTO RushOps.EncProbe (ID,TS) VALUES ('param',?)")
+    If $$$ISOK(sc) { Set rs = st.%Execute("2027-01-02 16:48:00") If rs.%SQLCODE < 0 Write "insert param SQLCODE=", rs.%SQLCODE, " ", rs.%Message, ! }
+    Do ..Q("ENCODING-RESULT", "SELECT ID, TS, %INTERNAL(TS) AS I FROM RushOps.EncProbe ORDER BY ID")
 }
 
 /// Same query as RushOps.Service.NextLot: once parameter-bound, once with literals.
