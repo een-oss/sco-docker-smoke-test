@@ -160,35 +160,34 @@ ClassMethod EnableDemoAccess() As %Status
     Set sc = $$$OK
     Try {
         If ##class(Security.Users).Exists("UnknownUser") {
-            Set user = ##class(Security.Users).%OpenId("UnknownUser")
-            If 'user.Enabled {
-                Set user.Enabled = 1
-                Set sc = user.%Save()
-                If $$$ISERR(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
-                Write "  unknownuser: enabled", !
-            } Else {
-                Write "  unknownuser: already enabled", !
-            }
+            Set uprops("Enabled") = 1
+            Set sc = ##class(Security.Users).Modify("UnknownUser", .uprops)
+            If $$$ISERR(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
+            Write "  unknownuser: enabled", !
         } Else {
             Write "  unknownuser: account not found", !
         }
-        Set ns = ##class(Config.Namespaces).%OpenId("SC")
-        If ns = "" Throw ##class(%Exception.General).%New("namespace missing", "SC")
+        Set sc = ##class(Config.Namespaces).Get("SC", .nsprops)
+        If $$$ISERR(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
+        Write "  namespace SC globals db: ", $GET(nsprops("Globals")), ", routines db: ", $GET(nsprops("Routines")), !
         Kill dbs
-        Set dbs(ns.Globals) = 1
-        Set dbs(ns.Routines) = 1
+        Set dbs($GET(nsprops("Globals"))) = 1
+        Set dbs($GET(nsprops("Routines"))) = 1
+        Kill dbs("")
+        If '$DATA(dbs) {
+            Write "  namespace db lookup empty; falling back to SC", !
+            Set dbs("SC") = 1
+        }
         Set db = ""
         For {
             Set db = $ORDER(dbs(db))
             Quit:db=""
-            Set resName = "%DB_" _ db
+            Set resName = "%DB_" _ $ZCONVERT(db, "U")
             If ##class(Security.Resources).Exists(resName) {
-                Set res = ##class(Security.Resources).%OpenId(resName)
-                If res.PublicPermission '= 1 {
-                    Set res.PublicPermission = 1
-                    Set sc = res.%Save()
-                    If $$$ISERR(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
-                }
+                Kill rprops
+                Set rprops("PublicPermission") = 1
+                Set sc = ##class(Security.Resources).Modify(resName, .rprops)
+                If $$$ISERR(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
                 Write "  resource ", resName, ": public read", !
             } Else {
                 Write "  resource ", resName, ": not found", !

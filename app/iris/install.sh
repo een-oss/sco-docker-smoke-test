@@ -7,4 +7,8 @@ run 'write "version: ",$ZVERSION,!'
 run 'write "python: ",##class(%SYS.Python).GetPythonVersion(),!'
 run 'write "run-test: ",##class(%SYS.Python).Run("x = 40 + 2"),!'
 run 'do $system.OBJ.ImportDir("/external/src","*.cls","ck",.err)'
-run 'do ##class(RushOps.Setup).Init()'
+run 'do ##class(RushOps.Setup).Init()' | tee /tmp/rushops-setup.log
+if grep -qE 'ERROR #|FAIL ' /tmp/rushops-setup.log; then
+  echo 'RushOps setup FAILED (see above)'
+  exit 1
+fi
